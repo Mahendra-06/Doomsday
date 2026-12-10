@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library Kiosk — Smart Central Library</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
+  <!-- Header -->
+  <header class="bg-[#0f2557] border-b-4 border-yellow-400 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-yellow-400 text-[#0f2557] font-black flex items-center justify-center text-xl">CL</div>
+      <div>
+        <h1 class="text-xl font-bold text-white">Central Library — Attendance Kiosk</h1>
+        <p class="text-xs text-yellow-300">Walk in, look at the camera for automatic Check-In / Check-Out</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="liveOccPill" class="px-3 py-1.5 rounded-full bg-slate-900 border border-yellow-400/50 text-xs font-bold text-yellow-300">
+        Inside: -- / --
+      </span>
+      <nav class="flex gap-2 text-sm font-semibold">
+        <a href="/kiosk" class="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#0f2557] font-bold">Kiosk</a>
+        <a href="/enroll" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Enroll</a>
+        <a href="/admin" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Kiosk Area -->
+  <main class="flex-1 max-w-6xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-5 gap-6 items-center">
+    <!-- Left: Live Camera (3 cols) -->
+    <section class="lg:col-span-3 relative rounded-3xl overflow-hidden bg-black border-2 border-slate-800 shadow-2xl aspect-video">
+      <video id="video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+
+      <!-- Face guide overlay -->
+      <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div class="w-60 h-72 rounded-[40%] border-2 border-dashed border-yellow-400/60"></div>
+      </div>
+
+      <!-- Top status badge -->
+      <div class="absolute top-4 left-4 flex items-center gap-2 bg-slate-950/80 backdrop-blur px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-700">
+        <span id="scanDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="scanStatus">Scanning automatically...</span>
+      </div>
+
+      <!-- Warning banner -->
+      <div id="warnBanner" class="hidden absolute bottom-4 left-4 right-4 bg-amber-900/90 border border-amber-400 text-amber-100 text-xs font-medium px-4 py-2 rounded-xl"></div>
+
+      <!-- Camera error -->
+      <div id="camError" class="hidden absolute inset-0 flex items-center justify-center bg-slate-900/95 p-6 text-center text-red-400"></div>
+    </section>
+
+    <!-- Right: Recognition Result Card + Manual Fallback (2 cols) -->
+    <section class="lg:col-span-2 flex flex-col gap-5">
+      <!-- Big Status Card -->
+      <div id="resultCard" class="rounded-3xl p-6 border-2 border-slate-800 bg-slate-900 shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center transition-all duration-300">
+        <div class="w-16 h-16 rounded-full bg-[#0f2557] text-yellow-400 flex items-center justify-center text-3xl font-bold mb-4">AI</div>
+        <h2 class="text-2xl font-extrabold text-white">Ready for Check-In / Out</h2>
+        <p class="text-sm text-slate-400 mt-2">Look directly at the webcam. Liveness verification is active.</p>
+      </div>
+
+      <!-- Manual / QR Roll-Number Fallback -->
+      <div class="rounded-2xl p-5 bg-slate-900 border border-slate-800">
+        <h3 class="text-sm font-bold text-yellow-400 mb-1">Camera Issue or Not Enrolled?</h3>
+        <p class="text-xs text-slate-400 mb-3">Enter your Roll Number for manual check-in / check-out.</p>
+        <form id="manualForm" class="flex gap-2">
+          <input type="text" id="manualRoll" placeholder="Roll No (e.g. CS2024001)" required
+            class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm uppercase focus:border-yellow-400 focus:outline-none" />
+          <button type="submit"
+            class="px-4 py-2 rounded-xl bg-[#0f2557] hover:bg-blue-800 border border-blue-600 text-white text-sm font-bold transition">
+            Submit
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="canvas" class="hidden"></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const camError = document.getElementById("camError");
+    const resultCard = document.getElementById("resultCard");
+    const warnBanner = document.getElementById("warnBanner");
+    const scanStatus = document.getElementById("scanStatus");
+    const liveOccPill = document.getElementById("liveOccPill");
+
+    const kioskSessionId = "kiosk-" + Math.random().toString(36).slice(2, 8);
+    let isRequestInFlight = false;
+    let holdCardUntil = 0;
+
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+        video.srcObject = stream;
+      } catch (err) {
+        camError.textContent = "Camera permission denied or unavailable: " + err.message + ". Use manual roll-number fallback.";
+        camError.classList.remove("hidden");
+      }
+    }
+
+    async function refreshOccupancy() {
+      try {
+        const resp = await fetch("/api/occupancy");
+        if (resp.ok) {
+          const data = await resp.json();
+          liveOccPill.textContent = `Inside: ${data.count} / ${data.capacity}`;
+        }
+      } catch (_) {}
+    }
+
+    function renderIdle() {
+      resultCard.className = "rounded-3xl p-6 border-2 border-slate-800 bg-slate-900 shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center transition-all duration-300";
+      resultCard.innerHTML = `
+        <div class="w-16 h-16 rounded-full bg-[#0f2557] text-yellow-400 flex items-center justify-center text-3xl font-bold mb-4">AI</div>
+        <h2 class="text-2xl font-extrabold text-white">Ready for Check-In / Out</h2>
+        <p class="text-sm text-slate-400 mt-2">Look directly at the webcam. Liveness verification is active.</p>`;
+    }
+
+    function renderRecognized(data) {
+      const stu = data.student;
+      const isCooldown = data.action === "NONE";
+      const borderBg = isCooldown
+        ? "border-amber-400 bg-amber-950/60"
+        : "border-emerald-400 bg-emerald-950/70";
+      const badgeText = data.action === "IN" ? "CHECKED IN" : data.action === "OUT" ? "CHECKED OUT" : "COOLDOWN";
+      const badgeClass = data.action === "IN"
+        ? "bg-emerald-400 text-slate-950"
+        : data.action === "OUT"
+          ? "bg-yellow-400 text-[#0f2557]"
+          : "bg-amber-400 text-slate-950";
+
+      resultCard.className = `rounded-3xl p-6 border-4 ${borderBg} shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center transition-all duration-300`;
+      resultCard.innerHTML = `
+        ${stu.photo_path ? `<img src="${stu.photo_path}" class="w-24 h-24 rounded-full object-cover border-4 border-white mb-3 shadow-lg" />` : ""}
+        <span class="px-4 py-1 rounded-full text-sm font-black tracking-wider ${badgeClass} mb-2">${badgeText}</span>
+        <h2 class="text-2xl font-extrabold text-white">${stu.name}</h2>
+        <p class="text-base font-bold text-yellow-300 mt-0.5">${stu.roll_no} • ${stu.branch} (Yr ${stu.year})</p>
+        <p class="text-sm text-slate-200 mt-2">${data.message || ""}</p>
+        ${data.score ? `<p class="text-xs text-slate-400 mt-2">Match score: ${data.score}</p>` : ""}
+      `;
+      holdCardUntil = Date.now() + 4500;
+      refreshOccupancy();
+    }
+
+    function renderUnknown(score) {
+      resultCard.className = "rounded-3xl p-6 border-4 border-red-500 bg-red-950/70 shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center transition-all duration-300";
+      resultCard.innerHTML = `
+        <div class="w-16 h-16 rounded-full bg-red-500 text-white flex items-center justify-center text-3xl font-black mb-3">!</div>
+        <h2 class="text-2xl font-extrabold text-white">Face Not Recognised</h2>
+        <p class="text-sm text-red-200 mt-2">Please enroll first or use Roll Number fallback below.</p>
+        <p class="text-xs text-red-300/80 mt-2">Best similarity: ${score}</p>
+      `;
+      holdCardUntil = Date.now() + 3000;
+    }
+
+    function renderLivenessPrompt(reason) {
+      resultCard.className = "rounded-3xl p-6 border-4 border-yellow-400 bg-[#0f2557]/80 shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center transition-all duration-300";
+      resultCard.innerHTML = `
+        <div class="w-16 h-16 rounded-full bg-yellow-400 text-[#0f2557] flex items-center justify-center text-2xl font-black mb-3">👁</div>
+        <h2 class="text-2xl font-extrabold text-yellow-300">Liveness Check</h2>
+        <p class="text-base text-white mt-2 font-semibold">${reason}</p>
+      `;
+    }
+
+    async function scanFrame() {
+      if (isRequestInFlight || !video.videoWidth) return;
+      if (Date.now() < holdCardUntil) return;
+
+      isRequestInFlight = true;
+      scanStatus.textContent = "Processing frame...";
+      try {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        const frame = canvas.toDataURL("image/jpeg", 0.75);
+
+        const resp = await fetch("/api/recognize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ frame, session_id: kioskSessionId })
+        });
+        const data = await resp.json();
+
+        if (data.warning) {
+          warnBanner.textContent = data.warning;
+          warnBanner.classList.remove("hidden");
+        } else {
+          warnBanner.classList.add("hidden");
+        }
+
+        if (data.status === "recognized" || data.status === "cooldown") {
+          renderRecognized(data);
+        } else if (data.status === "liveness_pending") {
+          renderLivenessPrompt(data.liveness?.reason || "Please blink or slightly turn your head");
+        } else if (data.status === "unknown") {
+          renderUnknown(data.score);
+        } else if (Date.now() >= holdCardUntil) {
+          renderIdle();
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        isRequestInFlight = false;
+        scanStatus.textContent = "Scanning automatically...";
+      }
+    }
+
+    document.getElementById("manualForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rollNo = document.getElementById("manualRoll").value.trim();
+      if (!rollNo) return;
+      try {
+        const resp = await fetch("/api/manual-checkin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ roll_no: rollNo })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          resultCard.className = "rounded-3xl p-6 border-4 border-red-500 bg-red-950/70 shadow-2xl min-h-[300px] flex flex-col justify-center items-center text-center";
+          resultCard.innerHTML = `<h2 class="text-xl font-bold text-white">Manual Check-In Failed</h2><p class="text-sm text-red-200 mt-2">${data.detail}</p>`;
+          holdCardUntil = Date.now() + 3500;
+          return;
+        }
+        renderRecognized(data);
+        document.getElementById("manualRoll").value = "";
+      } catch (err) {
+        console.error(err);
+      }
+    });
+
+    initCamera();
+    refreshOccupancy();
+    setInterval(scanFrame, 1000);
+    setInterval(refreshOccupancy, 10000);
+  </script>
+</body>
+</html>

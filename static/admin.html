@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Librarian Admin Dashboard — Smart Central Library</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <!-- Login Gate -->
+  <div id="loginGate" class="fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-yellow-400/60 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-lg bg-yellow-400 text-[#0f2557] font-black flex items-center justify-center text-xl">CL</div>
+        <div>
+          <h2 class="text-lg font-bold text-white">Librarian Admin Login</h2>
+          <p class="text-xs text-slate-400">Default password: <code>admin123</code></p>
+        </div>
+      </div>
+      <form id="loginForm" class="space-y-4">
+        <input type="password" id="adminPass" placeholder="Enter Admin Password" required
+          class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none" />
+        <p id="loginErr" class="hidden text-xs text-red-400"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0f2557] font-extrabold transition">
+          Unlock Dashboard
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-[#0f2557] border-b-4 border-yellow-400 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-yellow-400 text-[#0f2557] font-black flex items-center justify-center text-xl">CL</div>
+      <div>
+        <h1 class="text-xl font-bold text-white">Central Library — Admin &amp; Analytics</h1>
+        <p class="text-xs text-yellow-300">Live occupancy, AI insights, anomaly detection &amp; reports</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button id="refreshBtn" class="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-700 text-xs font-bold text-white">Refresh</button>
+      <nav class="flex gap-2 text-sm font-semibold">
+        <a href="/kiosk" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Kiosk</a>
+        <a href="/enroll" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Enroll</a>
+        <a href="/admin" class="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#0f2557] font-bold">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-6 space-y-6">
+    <!-- KPI Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Currently Inside</p>
+        <div class="flex items-baseline gap-2 mt-1">
+          <span id="kpiInside" class="text-3xl font-black text-yellow-400">--</span>
+          <span id="kpiCapacity" class="text-sm text-slate-400">/ -- seats</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full mt-3 overflow-hidden">
+          <div id="occBar" class="h-full bg-yellow-400 transition-all" style="width: 0%"></div>
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Today's Visits</p>
+        <p id="kpiToday" class="text-3xl font-black text-emerald-400 mt-1">--</p>
+        <p class="text-xs text-slate-500 mt-2">Check-ins since 00:00</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Average Stay Time</p>
+        <p id="kpiAvgStay" class="text-3xl font-black text-blue-400 mt-1">-- min</p>
+        <p class="text-xs text-slate-500 mt-2">Across completed sessions</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Enrolled Students</p>
+        <p id="kpiStudents" class="text-3xl font-black text-white mt-1">--</p>
+        <p class="text-xs text-slate-500 mt-2">Active face embeddings</p>
+      </div>
+    </section>
+
+    <!-- Smart Insights & Anomaly Flags -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-blue-900/60 rounded-2xl p-5">
+        <h2 class="text-base font-bold text-yellow-400 mb-3">Smart AI Insights</h2>
+        <ul id="insightsList" class="space-y-2 text-sm text-slate-200"></ul>
+        <p id="llmSummary" class="hidden mt-3 p-3 rounded-xl bg-[#0f2557]/60 border border-blue-700 text-xs text-blue-100"></p>
+      </div>
+      <div class="bg-slate-900 border border-red-900/50 rounded-2xl p-5">
+        <h2 class="text-base font-bold text-red-400 mb-3">Anomaly Flags</h2>
+        <ul id="anomaliesList" class="space-y-2 text-sm"></ul>
+      </div>
+    </section>
+
+    <!-- Charts Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3">Hourly Footfall</h3>
+        <canvas id="hourlyChart" height="120"></canvas>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col items-center justify-center">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3 self-start">Live Capacity Gauge</h3>
+        <div class="w-48 h-48">
+          <canvas id="gaugeChart"></canvas>
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3">Busiest Days of Week</h3>
+        <canvas id="dailyChart" height="180"></canvas>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3">Branch-Wise Visits</h3>
+        <canvas id="branchChart" height="180"></canvas>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3">Dwell Time Distribution</h3>
+        <canvas id="dwellChart" height="180"></canvas>
+      </div>
+    </section>
+
+    <!-- Currently Inside & Top Visitors -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-base font-bold text-yellow-400 mb-3">Currently Inside Library</h3>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2">Student</th>
+                <th class="py-2">Roll No</th>
+                <th class="py-2">Branch</th>
+                <th class="py-2">Check-In</th>
+                <th class="py-2">Stay</th>
+              </tr>
+            </thead>
+            <tbody id="insideTable" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-base font-bold text-yellow-400 mb-3">Top 10 Frequent Visitors</h3>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2">#</th>
+                <th class="py-2">Name</th>
+                <th class="py-2">Roll No</th>
+                <th class="py-2">Branch</th>
+                <th class="py-2">Visits</th>
+                <th class="py-2">Avg Stay</th>
+              </tr>
+            </thead>
+            <tbody id="topTable" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Export & Settings -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h3 class="text-base font-bold text-yellow-400">Export Attendance Reports</h3>
+        <div class="grid grid-cols-3 gap-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">From Date</label>
+            <input type="date" id="expFrom" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">To Date</label>
+            <input type="date" id="expTo" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Branch</label>
+            <select id="expBranch" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700">
+              <option value="ALL">All Branches</option>
+              <option value="CSE">CSE</option>
+              <option value="ECE">ECE</option>
+              <option value="EEE">EEE</option>
+              <option value="MECH">MECH</option>
+              <option value="CIVIL">CIVIL</option>
+              <option value="IT">IT</option>
+              <option value="AI&DS">AI&DS</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3 pt-2">
+          <button id="exportCsvBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Download CSV</button>
+          <button id="exportXlsxBtn" class="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-xs font-bold text-white">Download Excel (.xlsx)</button>
+          <button id="notifyBtn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-yellow-300">Send Daily Summary</button>
+        </div>
+        <p id="exportMsg" class="text-xs text-slate-400"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-yellow-400">System Settings</h3>
+          <button id="autoCloseBtn" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">Run Auto-Close Now</button>
+        </div>
+        <form id="settingsForm" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Match Threshold</label>
+            <input type="number" step="0.01" min="0.1" max="0.95" id="setThreshold" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Cooldown (sec)</label>
+            <input type="number" min="5" max="600" id="setCooldown" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Capacity</label>
+            <input type="number" min="1" max="5000" id="setCapacity" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Closing Time</label>
+            <input type="time" id="setClosing" class="w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700" />
+          </div>
+          <div class="col-span-2 sm:col-span-4 flex items-center gap-3">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0f2557] text-xs font-extrabold">Save Settings</button>
+            <span id="settingsMsg" class="text-xs text-emerald-400"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Recent Logs -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h3 class="text-base font-bold text-yellow-400 mb-3">Recent Attendance Logs</h3>
+      <div class="overflow-x-auto max-h-80 overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">Roll No</th>
+              <th class="py-2">Name</th>
+              <th class="py-2">Branch</th>
+              <th class="py-2">Check-In</th>
+              <th class="py-2">Check-Out</th>
+              <th class="py-2">Duration</th>
+              <th class="py-2">Method</th>
+              <th class="py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Enrolled Students (Privacy Delete) -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h3 class="text-base font-bold text-yellow-400 mb-3">Enrolled Students &amp; Privacy Controls</h3>
+      <div class="overflow-x-auto max-h-72 overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">Roll No</th>
+              <th class="py-2">Name</th>
+              <th class="py-2">Branch</th>
+              <th class="py-2">Year</th>
+              <th class="py-2">Email</th>
+              <th class="py-2 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="studentsTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const charts = {};
+    const loginGate = document.getElementById("loginGate");
+
+    if (sessionStorage.getItem("admin_authed") === "true") {
+      loginGate.classList.add("hidden");
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const password = document.getElementById("adminPass").value;
+      const errEl = document.getElementById("loginErr");
+      const resp = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password })
+      });
+      if (!resp.ok) {
+        errEl.textContent = "Invalid password.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      sessionStorage.setItem("admin_authed", "true");
+      loginGate.classList.add("hidden");
+      loadAll();
+    });
+
+    function upsertChart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      const ctx = document.getElementById(id).getContext("2d");
+      charts[id] = new Chart(ctx, config);
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return "—";
+      return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    async function loadAll() {
+      const [summary, occ, logs, insights, hourly, daily, branch, dwell, top, settings, students] = await Promise.all([
+        fetch("/api/summary").then(r => r.json()),
+        fetch("/api/occupancy").then(r => r.json()),
+        fetch("/api/logs?limit=50").then(r => r.json()),
+        fetch("/api/insights").then(r => r.json()),
+        fetch("/api/stats/hourly").then(r => r.json()),
+        fetch("/api/stats/daily").then(r => r.json()),
+        fetch("/api/stats/branch").then(r => r.json()),
+        fetch("/api/stats/dwell").then(r => r.json()),
+        fetch("/api/stats/top-visitors").then(r => r.json()),
+        fetch("/api/settings").then(r => r.json()),
+        fetch("/api/students").then(r => r.json()),
+      ]);
+
+      // KPIs
+      document.getElementById("kpiInside").textContent = summary.currently_inside;
+      document.getElementById("kpiCapacity").textContent = `/ ${summary.capacity} seats (${summary.occupancy_pct}%)`;
+      document.getElementById("occBar").style.width = `${Math.min(100, summary.occupancy_pct)}%`;
+      document.getElementById("kpiToday").textContent = summary.today_visits;
+      document.getElementById("kpiAvgStay").textContent = `${summary.avg_stay_min} min`;
+      document.getElementById("kpiStudents").textContent = summary.total_students;
+
+      // Insights & Anomalies
+      document.getElementById("insightsList").innerHTML = insights.insights
+        .map(i => `<li class="flex gap-2"><span class="text-yellow-400">•</span><span>${i}</span></li>`)
+        .join("");
+
+      const llmEl = document.getElementById("llmSummary");
+      if (insights.llm_summary) {
+        llmEl.textContent = "AI Summary: " + insights.llm_summary;
+        llmEl.classList.remove("hidden");
+      } else {
+        llmEl.classList.add("hidden");
+      }
+
+      const anomEl = document.getElementById("anomaliesList");
+      if (insights.anomalies.length === 0) {
+        anomEl.innerHTML = `<li class="text-emerald-400 text-xs">No anomalies detected right now.</li>`;
+      } else {
+        anomEl.innerHTML = insights.anomalies
+          .map(a => `<li class="px-3 py-2 rounded-lg bg-red-950/50 border border-red-800/70 text-red-200 text-xs"><strong>[${a.severity.toUpperCase()}]</strong> ${a.message}</li>`)
+          .join("");
+      }
+
+      // Charts
+      upsertChart("hourlyChart", {
+        type: "bar",
+        data: { labels: hourly.labels, datasets: [{ label: "Check-ins", data: hourly.counts, backgroundColor: "#facc15", borderRadius: 4 }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+      });
+
+      const freeSeats = Math.max(0, occ.capacity - occ.count);
+      upsertChart("gaugeChart", {
+        type: "doughnut",
+        data: { labels: ["Occupied", "Available"], datasets: [{ data: [occ.count, freeSeats], backgroundColor: ["#facc15", "#1e293b"], borderWidth: 0 }] },
+        options: { cutout: "70%", plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }
+      });
+
+      upsertChart("dailyChart", {
+        type: "bar",
+        data: { labels: daily.labels.map(d => d.slice(0, 3)), datasets: [{ label: "Visits", data: daily.counts, backgroundColor: "#38bdf8", borderRadius: 4 }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+      });
+
+      upsertChart("branchChart", {
+        type: "doughnut",
+        data: { labels: branch.branches, datasets: [{ data: branch.branch_counts, backgroundColor: ["#facc15", "#38bdf8", "#34d399", "#f472b6", "#a78bfa", "#fb923c", "#e2e8f0"] }] },
+        options: { plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } } }
+      });
+
+      upsertChart("dwellChart", {
+        type: "bar",
+        data: { labels: dwell.labels, datasets: [{ label: "Sessions", data: dwell.counts, backgroundColor: "#34d399", borderRadius: 4 }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+      });
+
+      // Tables
+      document.getElementById("insideTable").innerHTML = occ.students.length
+        ? occ.students.map(s => `<tr><td class="py-2 font-semibold">${s.name}</td><td class="py-2">${s.roll_no}</td><td class="py-2">${s.branch}</td><td class="py-2">${fmtTime(s.check_in)}</td><td class="py-2 text-yellow-300">${s.stay_min}m</td></tr>`).join("")
+        : `<tr><td colspan="5" class="py-4 text-center text-slate-500">Library is currently empty.</td></tr>`;
+
+      document.getElementById("topTable").innerHTML = top.length
+        ? top.map((t, i) => `<tr><td class="py-2 text-yellow-400 font-bold">${i + 1}</td><td class="py-2 font-semibold">${t.name}</td><td class="py-2">${t.roll_no}</td><td class="py-2">${t.branch}</td><td class="py-2 font-bold">${t.visits}</td><td class="py-2">${t.avg_min}m</td></tr>`).join("")
+        : `<tr><td colspan="6" class="py-4 text-center text-slate-500">No visits yet.</td></tr>`;
+
+      document.getElementById("logsTable").innerHTML = logs.map(l => `
+        <tr>
+          <td class="py-2 font-mono">${l.roll_no}</td>
+          <td class="py-2 font-semibold">${l.name}</td>
+          <td class="py-2">${l.branch}</td>
+          <td class="py-2">${fmtTime(l.check_in)}</td>
+          <td class="py-2">${fmtTime(l.check_out)}</td>
+          <td class="py-2">${l.duration_min !== null ? l.duration_min + " min" : "—"}</td>
+          <td class="py-2 uppercase">${l.method}</td>
+          <td class="py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.status === 'open' ? 'bg-emerald-900 text-emerald-300' : l.status === 'auto_closed' ? 'bg-amber-900 text-amber-300' : 'bg-slate-800 text-slate-300'}">${l.status}</span></td>
+        </tr>`).join("");
+
+      document.getElementById("studentsTable").innerHTML = students.map(s => `
+        <tr>
+          <td class="py-2 font-mono">${s.roll_no}</td>
+          <td class="py-2 font-semibold">${s.name}</td>
+          <td class="py-2">${s.branch}</td>
+          <td class="py-2">${s.year}</td>
+          <td class="py-2 text-slate-400">${s.email}</td>
+          <td class="py-2 text-right">
+            <button onclick="deleteStudent(${s.id}, '${s.roll_no}')" class="px-2.5 py-1 rounded bg-red-900/60 hover:bg-red-700 text-red-200 font-semibold">Delete Data</button>
+          </td>
+        </tr>`).join("");
+
+      // Settings
+      document.getElementById("setThreshold").value = settings.threshold;
+      document.getElementById("setCooldown").value = settings.cooldown;
+      document.getElementById("setCapacity").value = settings.capacity;
+      document.getElementById("setClosing").value = settings.closing_time;
+    }
+
+    async function deleteStudent(id, rollNo) {
+      if (!confirm(`Delete all biometric & attendance data for ${rollNo}?`)) return;
+      const resp = await fetch(`/api/students/${id}`, { method: "DELETE" });
+      if (resp.ok) loadAll();
+    }
+
+    function downloadExport(fmt) {
+      const params = new URLSearchParams({ format: fmt });
+      const f = document.getElementById("expFrom").value;
+      const t = document.getElementById("expTo").value;
+      const b = document.getElementById("expBranch").value;
+      if (f) params.set("from", f);
+      if (t) params.set("to", t);
+      if (b && b !== "ALL") params.set("branch", b);
+      window.location.href = `/api/export?${params.toString()}`;
+    }
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => downloadExport("csv"));
+    document.getElementById("exportXlsxBtn").addEventListener("click", () => downloadExport("xlsx"));
+    document.getElementById("notifyBtn").addEventListener("click", async () => {
+      const resp = await fetch("/api/notify-summary", { method: "POST" });
+      const data = await resp.json();
+      document.getElementById("exportMsg").textContent = "Daily summary generated (printed to server console if SMTP is not configured).";
+    });
+
+    document.getElementById("autoCloseBtn").addEventListener("click", async () => {
+      const resp = await fetch("/api/auto-close", { method: "POST" });
+      const data = await resp.json();
+      document.getElementById("settingsMsg").textContent = `Auto-closed ${data.closed_count} session(s).`;
+      loadAll();
+    });
+
+    document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const resp = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          threshold: parseFloat(document.getElementById("setThreshold").value),
+          cooldown: parseInt(document.getElementById("setCooldown").value, 10),
+          capacity: parseInt(document.getElementById("setCapacity").value, 10),
+          closing_time: document.getElementById("setClosing").value,
+        })
+      });
+      if (resp.ok) {
+        document.getElementById("settingsMsg").textContent = "Settings saved.";
+        loadAll();
+      }
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadAll);
+
+    if (sessionStorage.getItem("admin_authed") === "true") {
+      loadAll();
+    }
+  </script>
+</body>
+</html>

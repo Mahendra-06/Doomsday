@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Enrollment — Smart Central Library</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <!-- Top Nav -->
+  <header class="bg-[#0f2557] border-b-4 border-yellow-400 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-yellow-400 text-[#0f2557] font-black flex items-center justify-center text-xl">CL</div>
+      <div>
+        <h1 class="text-xl font-bold text-white">Central Library — Student Enrollment</h1>
+        <p class="text-xs text-yellow-300">One-time contactless biometric registration</p>
+      </div>
+    </div>
+    <nav class="flex gap-3 text-sm font-semibold">
+      <a href="/kiosk" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Kiosk</a>
+      <a href="/enroll" class="px-4 py-2 rounded-lg bg-yellow-400 text-[#0f2557] font-bold">Enroll</a>
+      <a href="/admin" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition">Admin</a>
+    </nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- Left: Student Form -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <h2 class="text-lg font-bold text-yellow-400 mb-4">1. Student Details</h2>
+      <form id="enrollForm" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Roll Number *</label>
+            <input type="text" id="rollNo" required placeholder="e.g. CS2024001"
+              class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none uppercase" />
+          </div>
+          <div>
+            <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Full Name *</label>
+            <input type="text" id="fullName" required placeholder="e.g. Aarav Sharma"
+              class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Branch *</label>
+            <select id="branch" class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none">
+              <option value="CSE">CSE</option>
+              <option value="ECE">ECE</option>
+              <option value="EEE">EEE</option>
+              <option value="MECH">MECH</option>
+              <option value="CIVIL">CIVIL</option>
+              <option value="IT">IT</option>
+              <option value="AI&DS">AI&DS</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Year *</label>
+            <select id="year" class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none">
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">College Email *</label>
+          <input type="email" id="email" required placeholder="aarav.sharma@college.edu"
+            class="w-full px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-yellow-400 focus:outline-none" />
+        </div>
+
+        <!-- Privacy Notice & Consent -->
+        <div class="bg-[#0f2557]/50 border border-blue-800 rounded-xl p-4 text-xs text-slate-300 space-y-2">
+          <p class="font-semibold text-yellow-300">Privacy &amp; Data Notice</p>
+          <p>
+            Only a mathematical face embedding (512-d vector) and your enrollment thumbnail are stored locally on the library server.
+            Live kiosk camera frames are processed in memory and <strong>never saved</strong>. You may request deletion of your biometric data at any time.
+          </p>
+          <label class="flex items-start gap-2.5 pt-1 cursor-pointer">
+            <input type="checkbox" id="consent" required class="mt-0.5 accent-yellow-400 w-4 h-4" />
+            <span class="text-slate-200">I consent to storing my face embedding for Central Library attendance.</span>
+          </label>
+        </div>
+
+        <div id="statusBox" class="hidden rounded-xl p-3 text-sm font-medium"></div>
+
+        <button type="submit" id="submitBtn"
+          class="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0f2557] font-extrabold text-base transition disabled:opacity-50 disabled:cursor-not-allowed">
+          Complete Enrollment (Need 3–5 Photos)
+        </button>
+      </form>
+    </section>
+
+    <!-- Right: Webcam Capture -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-yellow-400">2. Capture 3–5 Face Photos</h2>
+        <span id="photoCounter" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-yellow-300">0 / 5 captured</span>
+      </div>
+
+      <div class="relative rounded-xl overflow-hidden bg-black aspect-video border border-slate-700">
+        <video id="video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+        <div id="camError" class="hidden absolute inset-0 flex items-center justify-center bg-slate-900/90 p-6 text-center text-red-400 text-sm"></div>
+      </div>
+
+      <div class="flex gap-3 mt-4">
+        <button type="button" id="captureBtn"
+          class="flex-1 py-2.5 rounded-xl bg-[#0f2557] hover:bg-blue-800 border border-blue-600 text-white font-bold transition">
+          Capture Photo
+        </button>
+        <button type="button" id="autoCaptureBtn"
+          class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-yellow-300 font-semibold transition">
+          Auto-Capture 4
+        </button>
+        <button type="button" id="clearBtn"
+          class="px-4 py-2.5 rounded-xl bg-red-900/50 hover:bg-red-800/70 text-red-200 font-semibold transition">
+          Clear
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-400 mt-3">Tip: Slightly vary head angle (front, slight left, slight right) in good lighting. Only one person should be in frame.</p>
+
+      <div id="thumbs" class="grid grid-cols-5 gap-2 mt-4"></div>
+    </section>
+  </main>
+
+  <canvas id="canvas" class="hidden"></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const camError = document.getElementById("camError");
+    const thumbs = document.getElementById("thumbs");
+    const photoCounter = document.getElementById("photoCounter");
+    const statusBox = document.getElementById("statusBox");
+    const submitBtn = document.getElementById("submitBtn");
+
+    let capturedImages = [];
+
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+        video.srcObject = stream;
+      } catch (err) {
+        camError.textContent = "Camera access denied or unavailable: " + err.message;
+        camError.classList.remove("hidden");
+      }
+    }
+
+    function renderThumbs() {
+      thumbs.innerHTML = "";
+      capturedImages.forEach((dataUrl, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "relative rounded-lg overflow-hidden border border-yellow-400/60 aspect-square bg-black";
+        wrap.innerHTML = `<img src="${dataUrl}" class="w-full h-full object-cover" />
+          <span class="absolute bottom-1 right-1 bg-black/70 text-[10px] px-1.5 rounded text-yellow-300">#${idx + 1}</span>`;
+        thumbs.appendChild(wrap);
+      });
+      photoCounter.textContent = `${capturedImages.length} / 5 captured`;
+    }
+
+    function captureOne() {
+      if (capturedImages.length >= 5) {
+        showStatus("Maximum 5 photos reached. Clear to retake.", "warning");
+        return;
+      }
+      if (!video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0);
+      capturedImages.push(canvas.toDataURL("image/jpeg", 0.9));
+      renderThumbs();
+    }
+
+    function showStatus(msg, type = "info") {
+      statusBox.textContent = msg;
+      statusBox.className = "rounded-xl p-3 text-sm font-medium ";
+      if (type === "success") statusBox.className += "bg-emerald-900/60 border border-emerald-500 text-emerald-200";
+      else if (type === "error") statusBox.className += "bg-red-900/60 border border-red-500 text-red-200";
+      else if (type === "warning") statusBox.className += "bg-amber-900/60 border border-amber-500 text-amber-200";
+      else statusBox.className += "bg-blue-900/60 border border-blue-500 text-blue-200";
+      statusBox.classList.remove("hidden");
+    }
+
+    document.getElementById("captureBtn").addEventListener("click", captureOne);
+
+    document.getElementById("autoCaptureBtn").addEventListener("click", async () => {
+      capturedImages = [];
+      renderThumbs();
+      for (let i = 0; i < 4; i++) {
+        captureOne();
+        await new Promise(r => setTimeout(r, 450));
+      }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      capturedImages = [];
+      renderThumbs();
+      statusBox.classList.add("hidden");
+    });
+
+    document.getElementById("enrollForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (capturedImages.length < 3) {
+        showStatus("Please capture at least 3 face photos before submitting.", "error");
+        return;
+      }
+      submitBtn.disabled = true;
+      showStatus("Computing face embeddings and enrolling student...", "info");
+
+      try {
+        const resp = await fetch("/api/enroll-json", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roll_no: document.getElementById("rollNo").value.trim(),
+            name: document.getElementById("fullName").value.trim(),
+            branch: document.getElementById("branch").value,
+            year: parseInt(document.getElementById("year").value, 10),
+            email: document.getElementById("email").value.trim(),
+            consent: document.getElementById("consent").checked,
+            images: capturedImages
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || "Enrollment failed");
+        }
+        showStatus(`Enrolled ${data.student.name} (${data.student.roll_no}) successfully! Ready for Kiosk.`, "success");
+        document.getElementById("enrollForm").reset();
+        capturedImages = [];
+        renderThumbs();
+      } catch (err) {
+        showStatus(err.message, "error");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    initCamera();
+  </script>
+</body>
+</html>
