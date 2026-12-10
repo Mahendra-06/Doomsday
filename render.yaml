@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: smart-library-attendance
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: ADMIN_PASSWORD
+        value: admin123
+      - key: SIMILARITY_THRESHOLD
+        value: "0.45"
+      - key: COOLDOWN_SECONDS
+        value: "60"
+      - key: LIBRARY_CAPACITY
+        value: "150"
+      - key: LIVENESS_ENABLED
+        value: "true"
