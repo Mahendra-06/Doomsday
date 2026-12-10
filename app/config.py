@@ -23,6 +23,7 @@ LIBRARY_CAPACITY = int(os.getenv("LIBRARY_CAPACITY", "150"))
 AUTO_CLOSE_HOURS = int(os.getenv("AUTO_CLOSE_HOURS", "6"))
 LIBRARY_CLOSING_TIME = os.getenv("LIBRARY_CLOSING_TIME", "22:00")
 FACE_MODEL = os.getenv("FACE_MODEL", "buffalo_s")
+ENABLE_INSIGHTFACE = os.getenv("ENABLE_INSIGHTFACE", "true").lower() in {"1", "true", "yes"}
 LIVENESS_ENABLED = os.getenv("LIVENESS_ENABLED", "true").lower() in {"1", "true", "yes"}
 LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
 SMTP_HOST = os.getenv("SMTP_HOST", "").strip()

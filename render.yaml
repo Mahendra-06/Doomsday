@@ -4,10 +4,12 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: python seed.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: ENABLE_INSIGHTFACE
+        value: "false"
       - key: ADMIN_PASSWORD
         value: admin123
       - key: SIMILARITY_THRESHOLD
@@ -20,7 +22,5 @@ services:
         value: "6"
       - key: LIBRARY_CLOSING_TIME
         value: "22:00"
-      - key: FACE_MODEL
-        value: buffalo_s
       - key: LIVENESS_ENABLED
         value: "true"

@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from sqlalchemy.orm import Session
 
-from app.config import DATA_DIR, FACE_MODEL
+from app.config import DATA_DIR, ENABLE_INSIGHTFACE, FACE_MODEL
 
 logger = logging.getLogger("smart_library.face_engine")
 
@@ -83,32 +83,36 @@ class FaceEngine:
             return cls._instance
 
     def _load_model(self) -> None:
-        """Load InsightFace model once at startup, or fall back gracefully."""
+        """Load InsightFace model once at startup if enabled, or use lightweight OpenCV mode."""
         t0 = time.perf_counter()
-        try:
-            from insightface.app import FaceAnalysis
+        if ENABLE_INSIGHTFACE:
+            try:
+                from insightface.app import FaceAnalysis
 
-            model_root = DATA_DIR / "models"
-            model_root.mkdir(parents=True, exist_ok=True)
-            self.app = FaceAnalysis(
-                name=FACE_MODEL,
-                root=str(model_root),
-                providers=["CPUExecutionProvider"],
-            )
-            self.app.prepare(ctx_id=-1, det_size=(640, 640))
-            self.backend_name = f"insightface:{FACE_MODEL}"
-            logger.info("Loaded InsightFace (%s) in %.2fs", FACE_MODEL, time.perf_counter() - t0)
-        except Exception as exc:
-            logger.warning(
-                "InsightFace failed to load (%s). Falling back to OpenCV center-crop embedding.",
-                exc,
-            )
-            self.backend_name = "opencv_fallback"
-            if hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
-                cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-                self.haar_cascade = cv2.CascadeClassifier(cascade_path)
-            else:
-                self.haar_cascade = None
+                model_root = DATA_DIR / "models"
+                model_root.mkdir(parents=True, exist_ok=True)
+                self.app = FaceAnalysis(
+                    name=FACE_MODEL,
+                    root=str(model_root),
+                    providers=["CPUExecutionProvider"],
+                )
+                self.app.prepare(ctx_id=-1, det_size=(640, 640))
+                self.backend_name = f"insightface:{FACE_MODEL}"
+                logger.info("Loaded InsightFace (%s) in %.2fs", FACE_MODEL, time.perf_counter() - t0)
+                return
+            except Exception as exc:
+                logger.warning(
+                    "InsightFace unavailable (%s). Using lightweight OpenCV face engine.",
+                    exc,
+                )
+
+        self.backend_name = "opencv_lightweight"
+        if hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
+            cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+            self.haar_cascade = cv2.CascadeClassifier(cascade_path)
+        else:
+            self.haar_cascade = None
+        logger.info("Initialized lightweight OpenCV face engine in %.2fs", time.perf_counter() - t0)
 
     def _detect_faces(self, img_bgr: np.ndarray) -> list[dict[str, Any]]:
         """Detect faces and return normalized dicts with bbox, embedding, kps, landmarks."""
@@ -138,7 +142,7 @@ class FaceEngine:
             results.sort(key=lambda x: x["area"], reverse=True)
             return results
 
-        # Fallback: OpenCV Haar cascade (if available) + normalized grayscale patch embedding (512-d)
+        # Fallback: OpenCV Haar cascade + histogram-equalized normalized patch embedding (512-d)
         gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
         if self.haar_cascade is not None:
             rects = self.haar_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60))
@@ -146,7 +150,8 @@ class FaceEngine:
             rects = []
         results = []
         for (x, y, w, h) in rects:
-            crop = cv2.resize(gray[y : y + h, x : x + w], (16, 32)).flatten().astype(np.float32)
+            roi = cv2.equalizeHist(gray[y : y + h, x : x + w])
+            crop = cv2.resize(roi, (16, 32)).flatten().astype(np.float32)
             crop = crop - np.mean(crop)
             emb = _l2_normalize(crop)
             results.append(
